@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>述职计时器</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=SF+Pro+Text:wght@400;500;600&display=swap');
+
+    :root {
+      --bg: #ffffff;
+      --bg-secondary: #f5f5f7;
+      --text: #1d1d1f;
+      --text-secondary: #86868b;
+      --accent: #007aff;
+      --orange: #ff9500;
+      --red: #ff3b30;
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+
+    .container {
+      width: 100%;
+      max-width: 480px;
+      text-align: center;
+    }
+
+    h1 {
+      font-size: 14px;
+      font-weight: 500;
+      letter-spacing: 0.02em;
+      color: var(--text-secondary);
+      margin-bottom: 48px;
+    }
+
+    .timer-card {
+      background: var(--bg-secondary);
+      border-radius: 28px;
+      padding: 56px 32px;
+      margin-bottom: 32px;
+    }
+
+    .time-display {
+      font-size: 88px;
+      font-weight: 300;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.04em;
+      line-height: 1;
+      color: var(--text);
+      transition: color 0.3s ease;
+    }
+
+    .time-display.warning {
+      color: var(--orange);
+    }
+
+    .time-display.danger {
+      color: var(--red);
+      animation: shake 0.5s ease-in-out;
+    }
+
+    .time-display.finished {
+      color: var(--red);
+    }
+
+    @keyframes shake {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-4px); }
+      75% { transform: translateX(4px); }
+    }
+
+    .settings {
+      display: flex;
+      justify-content: center;
+      gap: 32px;
+      margin-bottom: 32px;
+    }
+
+    .setting-group {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .setting-label {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .setting-input {
+      width: 64px;
+      padding: 10px 12px;
+      font-size: 17px;
+      font-weight: 400;
+      text-align: center;
+      background: var(--bg-secondary);
+      border: none;
+      border-radius: 10px;
+      color: var(--text);
+      outline: none;
+    }
+
+    .setting-input:focus {
+      box-shadow: 0 0 0 4px rgba(0, 122, 255, 0.2);
+    }
+
+    .buttons {
+      display: flex;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    button {
+      padding: 14px 32px;
+      font-size: 15px;
+      font-weight: 500;
+      border: none;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    button:active {
+      transform: scale(0.97);
+    }
+
+    .btn-primary {
+      background: var(--text);
+      color: var(--bg);
+    }
+
+    .btn-primary:hover {
+      opacity: 0.85;
+    }
+
+    .btn-secondary {
+      background: var(--bg-secondary);
+      color: var(--text);
+    }
+
+    .btn-secondary:hover {
+      background: #e8e8ed;
+    }
+
+    .status {
+      margin-top: 20px;
+      font-size: 13px;
+      color: var(--text-secondary);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>述职计时器</h1>
+
+    <div class="timer-card">
+      <div class="time-display" id="display">03:00</div>
+    </div>
+
+    <div class="settings">
+      <div class="setting-group">
+        <span class="setting-label">总时长（分钟）</span>
+        <input type="number" class="setting-input" id="totalTime" value="3" min="1" max="60">
+      </div>
+      <div class="setting-group">
+        <span class="setting-label">提醒（分钟）</span>
+        <input type="number" class="setting-input" id="warnTime" value="1" min="0" max="60">
+      </div>
+    </div>
+
+    <div class="buttons">
+      <button class="btn-primary" id="startBtn">开始</button>
+      <button class="btn-secondary" id="pauseBtn" style="display:none;">暂停</button>
+      <button class="btn-secondary" id="resetBtn">重置</button>
+    </div>
+
+    <div class="status" id="status">准备好开始述职了吗</div>
+  </div>
+
+  <script>
+    const display = document.getElementById('display');
+    const startBtn = document.getElementById('startBtn');
+    const pauseBtn = document.getElementById('pauseBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const totalTimeInput = document.getElementById('totalTime');
+    const warnTimeInput = document.getElementById('warnTime');
+    const status = document.getElementById('status');
+
+    let totalSeconds = 3 * 60;
+    let remainingSeconds = totalSeconds;
+    let warnAt = 1 * 60;
+    let timer = null;
+    let isRunning = false;
+    let warned = false;
+
+    let audioCtx = null;
+
+    function playTone(freq, duration, count = 1) {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+
+      for (let i = 0; i < count; i++) {
+        setTimeout(() => {
+          if (!audioCtx) return;
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.frequency.value = freq;
+          osc.type = 'sine';
+          gain.gain.setValueAtTime(0.25, audioCtx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+          osc.start();
+          osc.stop(audioCtx.currentTime + duration);
+        }, i * 200);
+      }
+    }
+
+    function formatTime(seconds) {
+      const mins = Math.floor(seconds / 60);
+      const secs = seconds % 60;
+      return `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+    }
+
+    function updateDisplay() {
+      display.textContent = formatTime(remainingSeconds);
+      display.classList.remove('warning', 'danger', 'finished');
+
+      if (remainingSeconds === 0) {
+        display.classList.add('finished');
+        playTone(660, 0.4, 2);
+      } else if (remainingSeconds <= warnAt) {
+        display.classList.add('danger');
+      } else if (remainingSeconds <= warnAt + 15) {
+        display.classList.add('warning');
+      }
+    }
+
+    function tick() {
+      if (remainingSeconds > 0) {
+        remainingSeconds--;
+        updateDisplay();
+
+        if (!warned && remainingSeconds <= warnAt && warnAt > 0) {
+          warned = true;
+          playTone(880, 0.15, 1);
+          status.textContent = '还剩 1 分钟';
+        }
+
+        if (remainingSeconds === 0) {
+          stopTimer();
+          status.textContent = '时间到';
+        }
+      }
+    }
+
+    function startTimer() {
+      if (remainingSeconds === 0) return;
+
+      isRunning = true;
+      startBtn.style.display = 'none';
+      pauseBtn.style.display = 'inline-block';
+      status.textContent = '述职进行中';
+
+      timer = setInterval(tick, 1000);
+    }
+
+    function pauseTimer() {
+      isRunning = false;
+      clearInterval(timer);
+      startBtn.style.display = 'inline-block';
+      pauseBtn.style.display = 'none';
+      startBtn.textContent = '继续';
+      status.textContent = '已暂停';
+    }
+
+    function stopTimer() {
+      isRunning = false;
+      clearInterval(timer);
+      timer = null;
+      startBtn.style.display = 'inline-block';
+      pauseBtn.style.display = 'none';
+      startBtn.textContent = '开始';
+    }
+
+    function resetTimer() {
+      stopTimer();
+      totalSeconds = parseInt(totalTimeInput.value) * 60;
+      warnAt = parseInt(warnTimeInput.value) * 60;
+      remainingSeconds = totalSeconds;
+      warned = false;
+      status.textContent = '准备好开始述职了吗';
+      updateDisplay();
+    }
+
+    startBtn.addEventListener('click', () => {
+      if (!audioCtx) {
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      }
+      if (audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      startTimer();
+    });
+
+    pauseBtn.addEventListener('click', pauseTimer);
+    resetBtn.addEventListener('click', resetTimer);
+
+    totalTimeInput.addEventListener('change', () => {
+      if (!isRunning) resetTimer();
+    });
+
+    warnTimeInput.addEventListener('change', () => {
+      warnAt = parseInt(warnTimeInput.value) * 60;
+    });
+
+    updateDisplay();
+  </script>
+</body>
+</html>
